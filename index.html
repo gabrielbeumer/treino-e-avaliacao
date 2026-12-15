@@ -50,7 +50,7 @@ button,select,input:not([type=checkbox]):not([type=radio]),textarea{min-height:4
 .toolbar{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
 .toolbar .grow{flex:1 1 220px;min-width:0}
 label.fl{display:block;font-size:.78rem;font-weight:700;letter-spacing:.02em;color:var(--muted);margin:0 0 5px}
-select,input[type=text],input[type=email],input[type=number],input[type=date],input[type=search],textarea{
+select,input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=search],textarea{
   width:100%;background:var(--bg);border:1.5px solid var(--line);border-radius:11px;
   padding:9px 12px;font-size:1rem;outline:none}
 ::placeholder{color:var(--steel)}
@@ -430,6 +430,11 @@ pre.wa{white-space:pre-wrap;background:var(--surface2);border:1px solid var(--li
 .cloud-notice span{flex:1;min-width:200px;color:var(--muted);font-size:.92rem}
 .auth-code{letter-spacing:.35em;text-align:center;font-size:1.35rem;
   font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:700}
+.pw-wrap{display:flex;gap:8px;align-items:stretch}
+.pw-wrap input{flex:1;min-width:0}
+.pw-toggle{flex:none;min-width:96px}
+.auth-alt{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+.auth-alt h3{margin:0 0 4px;font-size:1rem;font-weight:900}
 /* ---------- link do aluno / área do aluno ---------- */
 .student-link-btn{width:100%;margin-top:10px}
 .student-banner{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline;
@@ -5983,7 +5988,7 @@ function cloudCardHTML(){
      'Sincronização em nuvem</h3>'+
      '<p class="hint"><b>Modo local:</b> sem login, os dados ficam só '+
      'neste aparelho e o link do aluno é o comprimido (offline). '+
-     'Entrando com seu e-mail, alunos, treinos, avaliações e histórico '+
+     'Entrando com e-mail e senha, alunos, treinos, avaliações e histórico '+
      'sincronizam entre seus aparelhos, o link do aluno fica curto e '+
      'o treino que ele finalizar cai automático no seu histórico.</p>'+
      '<button class="btn primary" type="button" '+
@@ -5998,6 +6003,30 @@ function cloudCardHTML(){
    (cloud.lastExecError
      ?'<p class="err">Não consegui buscar os treinos dos alunos: '+
       esc(cloud.lastExecError)+'</p>':"")+
+   '<div class="auth-alt" style="margin-top:6px">'+
+   '<h3>Definir senha do app</h3>'+
+   '<p class="hint" style="margin:0 0 4px">Crie (ou troque) a senha '+
+   'da sua conta aqui, já logado. Depois é só entrar com '+
+   '<b>e-mail + senha</b> no tablet, notebook e celular, sem depender '+
+   'do e-mail de login.</p>'+
+   '<div class="grid2" style="margin-top:12px">'+
+   '<div class="field"><label class="fl" for="cloudNewPassword">'+
+   'Nova senha</label>'+
+   '<div class="pw-wrap">'+
+   '<input id="cloudNewPassword" type="password" '+
+   'autocomplete="new-password" placeholder="Mínimo 6 caracteres">'+
+   '<button class="btn pw-toggle" type="button" id="cloudNewPwToggle" '+
+   'data-act="cloud-toggle-new-password" aria-pressed="false" '+
+   'aria-label="Mostrar senha">Mostrar</button></div></div>'+
+   '<div class="field"><label class="fl" for="cloudNewPassword2">'+
+   'Repita a senha</label>'+
+   '<input id="cloudNewPassword2" type="password" '+
+   'autocomplete="new-password" placeholder="Repita a nova senha">'+
+   '</div></div>'+
+   '<div class="link-actions">'+
+   '<button class="btn primary" type="button" id="cloudSetPwBtn" '+
+   'data-act="cloud-set-password">Definir senha</button></div>'+
+   '<p class="err" id="cloudSetPwMsg" aria-live="polite"></p></div>'+
    '<div class="link-actions">'+
    (cloud.pendingCloud
      ?'<button class="btn primary" type="button" '+
@@ -6010,7 +6039,40 @@ function cloudCardHTML(){
    '<button class="btn" type="button" data-act="cloud-logout">Sair</button>'+
    '</div></div>';
 }
-/* ----- login por e-mail (código OTP / link mágico) ----- */
+/* ----- login: e-mail + senha (principal) ou código/link por e-mail ----- */
+/* Traduz os erros do Supabase Auth para pt-BR claro. */
+function cloudAuthError(err){
+  var m=String((err&&err.message)||err||"");
+  var low=m.toLowerCase();
+  if(/rate limit|too many|over_email_send_rate_limit/.test(low))
+    return"Limite de e-mails atingido por agora: o plano gratuito só "+
+      "deixa enviar poucos e-mails de login por hora. Aguarde alguns "+
+      "minutos e tente de novo — ou entre com e-mail e senha acima, "+
+      "que não depende do e-mail.";
+  if(/invalid login credentials|invalid credentials/.test(low))
+    return"E-mail ou senha incorretos. Confira os dois e tente de novo.";
+  if(/email not confirmed|not confirmed/.test(low))
+    return"Este e-mail ainda não foi confirmado. Confirme pelo link "+
+      "que chegou no e-mail e depois entre com a senha.";
+  if(/token has expired|expired|invalid token|otp/.test(low))
+    return"Código expirado ou inválido. Envie um código novo e digite "+
+      "os 6 dígitos assim que o e-mail chegar — ou entre com a senha.";
+  if(/user not found|no user/.test(low))
+    return"Não encontrei uma conta com esse e-mail. Confira o endereço "+
+      "e tente de novo.";
+  if(/weak|password should|at least|too short/.test(low))
+    return"Senha fraca demais. Use pelo menos 6 caracteres, de "+
+      "preferência misturando letras e números.";
+  if(/same password|different from the old/.test(low))
+    return"Essa já é a senha atual. Escolha uma senha diferente.";
+  if(/jwt|session|not authenticated|unauthorized/.test(low))
+    return"Sua sessão expirou. Saia, entre de novo pelo e-mail e "+
+      "defina a senha em seguida.";
+  if(/failed to fetch|network|load failed/.test(low))
+    return"Sem conexão com a nuvem agora. Confira a internet e tente "+
+      "de novo; seus dados locais estão salvos.";
+  return m||"Algo deu errado. Tente de novo.";
+}
 function openCloudLogin(){
   if(STUDENT_MODE)return;
   var email=cloudMeta.lastEmail||"";
@@ -6019,16 +6081,35 @@ function openCloudLogin(){
    'Entrar na nuvem</h2>'+
    '<button class="iconbtn" data-act="close-modal" type="button" '+
    'aria-label="Fechar">✕</button></div>'+
-   '<p class="sub">Sem senha: a gente manda um e-mail para você e você '+
-   'confirma pelo <b>código de 6 dígitos</b> ou pelo <b>link</b> que '+
-   'vem nele. Depois disso, seus dados sincronizam sozinhos entre os '+
-   'aparelhos e os treinos dos alunos chegam automáticos.</p>'+
+   '<p class="sub">Entre com seu <b>e-mail e senha</b>: seus dados '+
+   'sincronizam sozinhos entre tablet, notebook e celular e os treinos '+
+   'dos alunos chegam automáticos.</p>'+
    '<div class="field"><label class="fl" for="cloudEmail">Seu e-mail</label>'+
    '<input id="cloudEmail" type="email" inputmode="email" '+
    'autocomplete="email" spellcheck="false" '+
    'placeholder="Digite seu e-mail" value="'+esc(email)+'"></div>'+
+   '<div class="field" style="margin-top:14px">'+
+   '<label class="fl" for="cloudPassword">Sua senha</label>'+
+   '<div class="pw-wrap">'+
+   '<input id="cloudPassword" type="password" '+
+   'autocomplete="current-password" placeholder="Digite sua senha">'+
+   '<button class="btn pw-toggle" type="button" id="cloudPwToggle" '+
+   'data-act="cloud-toggle-password" aria-pressed="false" '+
+   'aria-label="Mostrar senha">Mostrar</button></div></div>'+
    '<div class="link-actions">'+
-   '<button class="btn primary" type="button" id="cloudSendBtn" '+
+   '<button class="btn primary" type="button" id="cloudPwBtn" '+
+   'data-act="cloud-login-password">Entrar com senha</button></div>'+
+   '<p class="hint" style="margin:10px 0 0">Ainda não definiu uma '+
+   'senha? Entre pelo e-mail uma vez (abaixo) e crie a senha no '+
+   'cartão de sincronização, na aba <b>Backup</b>.</p>'+
+   '<p class="err" id="cloudLoginMsg" aria-live="polite"></p>'+
+   '<div class="auth-alt"><h3>Prefere entrar pelo e-mail?</h3>'+
+   '<p class="hint" style="margin:0 0 4px">A gente manda um e-mail e '+
+   'você confirma pelo <b>código de 6 dígitos</b> ou pelo <b>link</b> '+
+   'que vem nele. O plano gratuito limita poucos e-mails por hora; '+
+   'se bater no limite, entre com a senha acima.</p>'+
+   '<div class="link-actions">'+
+   '<button class="btn" type="button" id="cloudSendBtn" '+
    'data-act="cloud-send-code">Enviar código por e-mail</button></div>'+
    '<div id="cloudCodeArea" hidden>'+
    '<div class="field" style="margin-top:16px">'+
@@ -6037,23 +6118,89 @@ function openCloudLogin(){
    'inputmode="numeric" autocomplete="one-time-code" maxlength="8" '+
    'placeholder="000000"></div>'+
    '<div class="link-actions">'+
-   '<button class="btn primary" type="button" id="cloudVerifyBtn" '+
+   '<button class="btn" type="button" id="cloudVerifyBtn" '+
    'data-act="cloud-verify-code">Entrar com o código</button></div>'+
    '<p class="hint" style="margin:10px 0 0">Se o e-mail vier só com '+
    'link, é só tocar no link que o app abre já logado. O código vale '+
-   'por poucos minutos; se expirar, envie de novo.</p></div>'+
-   '<p class="err" id="cloudLoginMsg" aria-live="polite"></p>'+
-   '<p class="hint" style="margin:6px 0 0">Sem entrar, o app segue em '+
+   'por poucos minutos; se expirar, envie de novo.</p></div></div>'+
+   '<p class="hint" style="margin:14px 0 0">Sem entrar, o app segue em '+
    '<b>modo local</b>: tudo funciona neste aparelho, só não sincroniza '+
    'nem recebe os treinos dos alunos sozinho.</p>';
   document.getElementById("modal").classList.add("on");
-  var input=document.getElementById("cloudEmail");
-  if(input)input.focus();
+  var emailEl=document.getElementById("cloudEmail");
+  var pwEl=document.getElementById("cloudPassword");
+  [emailEl,pwEl].forEach(function(el){
+    if(el)el.addEventListener("keydown",function(ev){
+      if(ev.key==="Enter"){ev.preventDefault();loginCloudPassword()}
+    });
+  });
+  var codeEl=document.getElementById("cloudCode");
+  if(codeEl)codeEl.addEventListener("keydown",function(ev){
+    if(ev.key==="Enter"){ev.preventDefault();verifyCloudCode()}
+  });
+  if(emailEl&&emailEl.value&&pwEl)pwEl.focus();
+  else if(emailEl)emailEl.focus();
 }
 function cloudLoginMsg(msg,isErr){
   var el=document.getElementById("cloudLoginMsg");
   if(el){el.textContent=msg||"";
     el.style.color=isErr?"":"var(--accent-ink)"}
+}
+function toggleCloudPassword(){
+  var pw=document.getElementById("cloudPassword");
+  var btn=document.getElementById("cloudPwToggle");
+  if(!pw||!btn)return;
+  var show=pw.type==="password";
+  pw.type=show?"text":"password";
+  btn.textContent=show?"Ocultar":"Mostrar";
+  btn.setAttribute("aria-pressed",String(show));
+  btn.setAttribute("aria-label",show?"Ocultar senha":"Mostrar senha");
+  pw.focus();
+}
+/* Depois do login (senha ou código), a sincronização é a mesma. */
+function finishCloudLogin(data){
+  var session=normalizeSession(data);
+  if(!session||!session.user)
+    throw new Error("resposta sem sessão");
+  storeSession(session);
+  var reopenLinkId=ui.linkStudentId;
+  closeModal();
+  toast("Login confirmado, "+(session.user.email||"")+
+    ". Sincronizando seus dados...");
+  var syncing=onTrainerSession(true);
+  if(reopenLinkId)
+    setTimeout(function(){openStudentLinkModal(reopenLinkId)},400);
+  return syncing;
+}
+function loginCloudPassword(){
+  var emailEl=document.getElementById("cloudEmail");
+  var pwEl=document.getElementById("cloudPassword");
+  var email=emailEl?emailEl.value.trim():"";
+  var password=pwEl?pwEl.value:"";
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    cloudLoginMsg("Confira o e-mail e tente de novo.",true);
+    if(emailEl)emailEl.focus();
+    return;
+  }
+  if(!password){
+    cloudLoginMsg("Digite sua senha para entrar.",true);
+    if(pwEl)pwEl.focus();
+    return;
+  }
+  cloudMeta.lastEmail=email;saveCloudMeta();
+  var btn=document.getElementById("cloudPwBtn");
+  if(btn)btn.disabled=true;
+  cloudLoginMsg("Entrando...");
+  /* Equivalente ao signInWithPassword do supabase-js, via REST:
+     POST /auth/v1/token?grant_type=password com {email,password}. */
+  sbFetch("/auth/v1/token?grant_type=password",
+    {method:"POST",anon:true,body:{email:email,password:password}})
+   .then(function(data){return finishCloudLogin(data)})
+   .catch(function(err){
+     cloudLoginMsg(cloudAuthError(err),true);
+     if(btn)btn.disabled=false;
+     if(pwEl){pwEl.focus();pwEl.select()}
+   });
 }
 function sendCloudCode(){
   var input=document.getElementById("cloudEmail");
@@ -6068,7 +6215,7 @@ function sendCloudCode(){
   if(btn)btn.disabled=true;
   cloudLoginMsg("Enviando o e-mail para "+email+"...");
   /* Redirect do link mágico: só o link público salvo pelo Gabriel.
-     Sem ele, o caminho principal é o código de 6 dígitos. */
+     Sem ele, o caminho é o código de 6 dígitos. */
   var redirect=getLinkBase();
   var path="/auth/v1/otp"+
     (redirect?"?redirect_to="+encodeURIComponent(redirect):"");
@@ -6083,8 +6230,7 @@ function sendCloudCode(){
      if(code)code.focus();
    })
    .catch(function(err){
-     cloudLoginMsg("Não consegui enviar: "+err.message+
-       ". Confira a internet e tente de novo.",true);
+     cloudLoginMsg(cloudAuthError(err),true);
    })
    .then(function(){if(btn)btn.disabled=false});
 }
@@ -6102,25 +6248,62 @@ function verifyCloudCode(){
   cloudLoginMsg("Confirmando o código...");
   sbFetch("/auth/v1/verify",{method:"POST",anon:true,
     body:{type:"email",email:email,token:code}})
-   .then(function(data){
-     var session=normalizeSession(data);
-     if(!session||!session.user)
-       throw new Error("resposta sem sessão");
-     storeSession(session);
-     var reopenLinkId=ui.linkStudentId;
-     closeModal();
-     toast("Login confirmado, "+(session.user.email||"")+
-       ". Sincronizando seus dados...");
-     var syncing=onTrainerSession(true);
-     if(reopenLinkId)
-       setTimeout(function(){openStudentLinkModal(reopenLinkId)},400);
-     return syncing;
-   })
+   .then(function(data){return finishCloudLogin(data)})
    .catch(function(err){
-     cloudLoginMsg("Código não aceito: "+err.message+
-       ". Confira os dígitos ou envie um código novo.",true);
+     cloudLoginMsg(cloudAuthError(err),true);
      if(btn)btn.disabled=false;
    });
+}
+function cloudSetPwMsg(msg,isErr){
+  var el=document.getElementById("cloudSetPwMsg");
+  if(el){el.textContent=msg||"";
+    el.style.color=isErr?"":"var(--accent-ink)"}
+}
+function toggleCloudNewPassword(){
+  var pw=document.getElementById("cloudNewPassword");
+  var pw2=document.getElementById("cloudNewPassword2");
+  var btn=document.getElementById("cloudNewPwToggle");
+  if(!pw||!btn)return;
+  var show=pw.type==="password";
+  pw.type=show?"text":"password";
+  if(pw2)pw2.type=pw.type;
+  btn.textContent=show?"Ocultar":"Mostrar";
+  btn.setAttribute("aria-pressed",String(show));
+  btn.setAttribute("aria-label",show?"Ocultar senha":"Mostrar senha");
+  pw.focus();
+}
+function setCloudPassword(){
+  var pwEl=document.getElementById("cloudNewPassword");
+  var pw2El=document.getElementById("cloudNewPassword2");
+  var password=pwEl?pwEl.value:"";
+  var confirm=pw2El?pw2El.value:"";
+  if(password.length<6){
+    cloudSetPwMsg("A senha precisa ter pelo menos 6 caracteres.",true);
+    if(pwEl)pwEl.focus();
+    return;
+  }
+  if(password!==confirm){
+    cloudSetPwMsg("As duas senhas não conferem. Confira e tente de novo.",true);
+    if(pw2El){pw2El.focus();pw2El.select()}
+    return;
+  }
+  var btn=document.getElementById("cloudSetPwBtn");
+  if(btn)btn.disabled=true;
+  cloudSetPwMsg("Definindo sua senha...");
+  /* Equivalente ao supabase.auth.updateUser({password}) via REST:
+     PUT /auth/v1/user com a sessão logada. */
+  sbAuthed("/auth/v1/user",{method:"PUT",body:{password:password}})
+   .then(function(){
+     if(pwEl)pwEl.value="";
+     if(pw2El)pw2El.value="";
+     cloudSetPwMsg("Senha definida! Agora você entra com e-mail + "+
+       "senha em qualquer aparelho, sem esperar e-mail de login.");
+     toast("Senha do app definida. Use e-mail + senha nos outros aparelhos.");
+   })
+   .catch(function(err){
+     cloudSetPwMsg(cloudAuthError(err),true);
+   })
+   .then(function(){if(btn)btn.disabled=false});
 }
 function logoutCloud(){
   var done=function(){
@@ -6987,6 +7170,10 @@ document.addEventListener("click",function(e){
   else if(act==="download-workout-pdf"){openWorkoutTab("baixar")}
   else if(act==="share-workout-pdf"){shareWorkoutPdf()}
   else if(act==="cloud-login-open"){openCloudLogin()}
+  else if(act==="cloud-login-password"){loginCloudPassword()}
+  else if(act==="cloud-toggle-password"){toggleCloudPassword()}
+  else if(act==="cloud-toggle-new-password"){toggleCloudNewPassword()}
+  else if(act==="cloud-set-password"){setCloudPassword()}
   else if(act==="cloud-send-code"){sendCloudCode()}
   else if(act==="cloud-verify-code"){verifyCloudCode()}
   else if(act==="cloud-logout"){logoutCloud()}
